@@ -17,6 +17,8 @@ public sealed class PhaseWindowTests
         while (duel.State.Phase != DuelPhase.Main1) Pass(duel);
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.NormalSummon, Player = 0, CardId = 1 }).Accepted);
         Pass(duel); Pass(duel);
+        Assert.Equal(0, duel.State.PendingSummonId);
+        Pass(duel); Pass(duel);
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.AdvancePhase, Player = 0, Phase = DuelPhase.End }).Accepted);
         Pass(duel);
         Assert.Contains(duel.QueryLegalActions(0), a => a.AbilityId == ability.AbilityId);

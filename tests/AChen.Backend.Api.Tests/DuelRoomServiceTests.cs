@@ -270,22 +270,25 @@ public sealed class DuelRoomServiceTests
         Assert.True(rooms.Get(guest, room.Id).Players[0].HasDeck);
     }
 
-    static DuelDeckRequest ValidDeck() => new(DuelCardCatalog.CreateDefault().Cards
-        .Where(card => !card.IsExtra).SelectMany(card => Enumerable.Repeat(card.CardId, card.MaxCopies)).Take(40).ToArray(),
+    static DuelDeckRequest ValidDeck(params string[] exclude) => new(DuelCardCatalog.CreateDefault().Cards
+        .Where(card => !card.IsExtra && !exclude.Contains(card.CardId))
+        .SelectMany(card => Enumerable.Repeat(card.CardId, card.MaxCopies)).Take(40).ToArray(),
         Array.Empty<string>());
 
     [Theory]
     [InlineData("short")]
     [InlineData("unknown")]
     [InlineData("extra-in-main")]
-    [InlineData("banned")]
+    [InlineData("limited")]
+    [InlineData("semi-limited")]
     [InlineData("copies")]
     public void Invalid_decks_do_not_replace_the_last_valid_submitted_deck(string invalidKind)
     {
         var rooms = DuelRoomFixtures.Create(TimeProvider.System);
         var host = Guid.NewGuid();
         var room = rooms.Create(host);
-        var valid = ValidDeck();
+        // 从不含待测卡的牌组开始，各组恰好超出对应上限一张，异画也要按同名合并。
+        var valid = ValidDeck("23434538", "14558127", "89631139");
         rooms.SubmitDeck(host, room.Id, valid);
         var main = (string[])valid.MainDeck.Clone();
         switch (invalidKind)
@@ -293,8 +296,9 @@ public sealed class DuelRoomServiceTests
             case "short": main = main[..39]; break;
             case "unknown": main[0] = "missing-card"; break;
             case "extra-in-main": main[0] = DuelCardCatalog.CreateDefault().Cards.First(card => card.IsExtra).CardId; break;
-            case "banned": main[0] = "23434538"; break;
-            case "copies": main[0] = main[1] = main[2] = main[3] = "14558127"; break;
+            case "limited": main[0] = main[1] = "23434538"; break;
+            case "semi-limited": main[0] = main[1] = "14558127"; main[2] = "14558128"; break;
+            case "copies": main[0] = main[1] = main[2] = main[3] = "89631139"; break;
         }
 
         Assert.Equal("INVALID_DUEL_DECK", Assert.Throws<ApiException>(() =>

@@ -90,7 +90,8 @@ public static class DeckEndpoints
     private static void ValidateEntries(DeckCardEntry[]? entries)
     {
         if (entries is null || entries.Any(x => x is null || string.IsNullOrWhiteSpace(x.CardId)
-            || x.CardId.Length > 128 || x.CardId.Any(char.IsControl) || x.Rarity < 0 || x.Count <= 0))
+            || x.CardId.Length > 128 || x.CardId.Any(char.IsControl) || x.Rarity < 0 || x.Count <= 0
+            || x.ArtId is { } art && (string.IsNullOrWhiteSpace(art) || art.Length > 128 || art.Any(char.IsControl))))
             throw Invalid("卡组条目结构无效");
     }
 

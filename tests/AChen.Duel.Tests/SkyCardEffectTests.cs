@@ -41,6 +41,65 @@ public sealed class SkyCardEffectTests
     }
 
     [Fact]
+    public void BlackGoatBlocksAnOpponentsOptionalOnSummonTrigger()
+    {
+        var duel = new DuelEngine(DuelCardCatalog.CreateDefault(), new DuelStartRecord {
+            MainDecks = new[] { new[] { "27780618", "89943723" }, new[] { "49299410" } },
+            OpeningHand = 1, Shuffle = false });
+        var vyon = duel.State.Cards[0];
+        DeclareFromGraveyard(duel, "27780618");
+        Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.NormalSummon, CardId = vyon.InstanceId }).Accepted);
+        ConfirmSummon(duel, vyon);
+        Assert.Null(duel.State.PendingDecision);
+        Assert.Empty(duel.State.Chain);
+        Assert.Empty(duel.State.PendingTriggers);
+    }
+
+    [Fact]
+    public void BlackGoatBlocksAMandatoryFieldTrigger()
+    {
+        var duel = new DuelEngine(DuelCardCatalog.CreateDefault(), new DuelStartRecord {
+            MainDecks = new[] { new[] { "97268402", "89631139", "49299410" }, Array.Empty<string>() },
+            ExtraDecks = new[] { new[] { "40908371" }, Array.Empty<string>() }, OpeningHand = 0, Shuffle = false });
+        var tuner = duel.State.Cards[0]; var dragon = duel.State.Cards[1]; var azure = duel.State.Cards[3];
+        duel.State.Players[0].Deck.Clear();
+        tuner.Zone = dragon.Zone = DuelZone.Monster;
+        tuner.Position = dragon.Position = CardPosition.FaceUpAttack;
+        dragon.Slot = 1;
+        DeclareFromGraveyard(duel, "40908371");
+        Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.SpecialSummon, CardId = azure.InstanceId,
+            Cards = new[] { tuner.InstanceId, dragon.InstanceId } }).Accepted);
+        ConfirmSummon(duel, azure);
+        Assert.Empty(duel.State.Chain);
+        Assert.Empty(duel.State.PendingTriggers);
+    }
+
+    [Fact]
+    public void BlackGoatDoesNotBlockTheDeclaredMonstersGraveyardTrigger()
+    {
+        var duel = Create("81439173", "79814787", "49299410");
+        DeclareFromGraveyard(duel, "79814787");
+        Activate(duel, "81439173", "81439173.1");
+        ResolveToDecision(duel);
+        AnswerFirst(duel);
+        Assert.Equal("79814787.1", Assert.Single(duel.State.Chain).AbilityId);
+    }
+
+    static void DeclareFromGraveyard(DuelEngine duel, string name)
+    {
+        var goat = duel.State.Cards.Single(c => c.DefinitionId == "49299410");
+        duel.State.Players[goat.Owner].Deck.Remove(goat.InstanceId);
+        goat.Zone = DuelZone.Graveyard; goat.Position = CardPosition.FaceUp;
+        duel.State.Phase = DuelPhase.Main1; duel.State.Window = TimingWindow.Open;
+        if (goat.Owner != duel.State.WaitingSeat) Pass(duel);
+        var result = duel.Apply(new DuelCommand { Kind = DuelCommandKind.Activate, Player = goat.Owner,
+            CardId = goat.InstanceId, AbilityId = "49299410.2", NameId = name });
+        Assert.True(result.Accepted, result.Error);
+        ResolveToDecision(duel);
+        Assert.Contains(duel.State.Effects, e => e.Kind == EffectRecordKind.CannotActivateName && e.NameId == name);
+    }
+
+    [Fact]
     public void LemnisGateCanBounceAFieldCardAfterReturningFourGraveyardTargets()
     {
         var duel = new DuelEngine(DuelCardCatalog.CreateDefault(), new DuelStartRecord
@@ -205,6 +264,7 @@ public sealed class SkyCardEffectTests
         var source = duel.State.Cards.Single(c => c.DefinitionId == "76072561");
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.SpecialSummon, Player = 0,
             CardId = source.InstanceId, Cards = materials.Select(c => c.InstanceId).ToArray(), Slot = 5 }).Accepted);
+        ConfirmSummon(duel, source);
         AnswerFirst(duel); ResolveToDecision(duel); AnswerFirst(duel); ResolveToDecision(duel);
         Assert.Contains(duel.State.Cards, c => c.DefinitionId == "63166096" && c.Zone == DuelZone.Hand);
         Assert.DoesNotContain(duel.QueryLegalActions(0), a => a.AbilityId == "76072561.2");
@@ -293,6 +353,7 @@ public sealed class SkyCardEffectTests
         duel.State.Phase = DuelPhase.Main1; duel.State.Window = TimingWindow.Open;
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.SpecialSummon, Player = 0,
             CardId = source.InstanceId, Cards = duel.State.Cards.Where(c => c.Owner == 0 && c.Zone == DuelZone.Monster).Select(c => c.InstanceId).ToArray(), Slot = 5 }).Accepted);
+        ConfirmSummon(duel, source);
         AnswerFirst(duel); AnswerFirst(duel); ResolveToDecision(duel);
         Assert.True(target.Negated);
     }
@@ -362,6 +423,7 @@ public sealed class SkyCardEffectTests
         duel.State.Phase = DuelPhase.Main1; duel.State.Window = TimingWindow.Open;
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.SpecialSummon, Player = 0, CardId = source.InstanceId,
             Cards = duel.State.Cards.Where(c => c.Owner == 0 && c.Zone == DuelZone.Monster).Select(c => c.InstanceId).ToArray(), Slot = 5 }).Accepted);
+        ConfirmSummon(duel, source);
         AnswerFirst(duel);
         var choice = Assert.IsType<DuelDecision>(duel.State.PendingDecision);
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.Answer, Player = choice.Player,
@@ -411,6 +473,7 @@ public sealed class SkyCardEffectTests
         duel.State.Phase = DuelPhase.Main1; duel.State.Window = TimingWindow.Open;
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.SpecialSummon, Player = 0,
             CardId = source.InstanceId, Cards = materials.Select(c => c.InstanceId).ToArray(), Slot = 5 }).Accepted);
+        ConfirmSummon(duel, source);
         AnswerFirst(duel);
         var targetChoice = Assert.IsType<DuelDecision>(duel.State.PendingDecision);
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.Answer, Player = targetChoice.Player,
@@ -498,6 +561,7 @@ public sealed class SkyCardEffectTests
         var raye = duel.State.Cards.Single(c => c.DefinitionId == "26077389");
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.NormalSummon, Player = 0,
             CardId = raye.InstanceId, Slot = 0 }).Accepted);
+        ConfirmSummon(duel, raye);
         Assert.Contains(duel.QueryLegalActions(0), a => a.AbilityId == "37351133.1");
         Activate(duel, "37351133", "37351133.1"); ResolveToDecision(duel); AnswerFirst(duel); AnswerFirst(duel);
         Assert.Equal(DuelZone.Monster, roze.Zone);
@@ -536,6 +600,7 @@ public sealed class SkyCardEffectTests
         duel.State.Phase = DuelPhase.Main1; duel.State.Window = TimingWindow.Open;
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.NormalSummon, Player = 0,
             CardId = source.InstanceId, Slot = 0 }).Accepted);
+        ConfirmSummon(duel, source);
         AnswerFirst(duel); ResolveToDecision(duel); AnswerFirst(duel); AnswerFirst(duel); AnswerFirst(duel);
         Assert.Contains(duel.State.Cards, c => c.DefinitionId == "37351133" && c.Zone == DuelZone.Monster);
         Assert.False(duel.CanSpecialSummonConditions(duel.State.Cards.Single(c => c.DefinitionId == "01948619"), 0, ignore: true));
@@ -650,6 +715,7 @@ public sealed class SkyCardEffectTests
         duel.State.Phase = DuelPhase.Main1; duel.State.Window = TimingWindow.Open;
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.SpecialSummon, Player = 0,
             CardId = source.InstanceId, Cards = new[] { materials.Single(c => c.Owner == 0).InstanceId }, Slot = 5 }).Accepted);
+        ConfirmSummon(duel, source);
         AnswerFirst(duel); AnswerFirst(duel); ResolveToDecision(duel);
         while (duel.State.Turn < 2) Pass(duel);
         EnterBattle(duel);
@@ -759,6 +825,7 @@ public sealed class SkyCardEffectTests
             CardId = target.InstanceId, Cards = new[] { material.InstanceId }, Slot = 5 });
         Assert.True(result.Accepted, result.Error);
         Assert.Equal(1600, target.CurrentAtk);
+        ConfirmSummon(duel, target);
         AnswerFirst(duel); // Accept the optional summon trigger.
         var choice = Assert.IsType<DuelDecision>(duel.State.PendingDecision);
         Assert.Equal("trigger.target", choice.Continuation);
@@ -911,6 +978,16 @@ public sealed class SkyCardEffectTests
         var result = duel.Apply(new DuelCommand { Kind = DuelCommandKind.Activate, Player = duel.State.WaitingSeat,
             CardId = source.InstanceId, AbilityId = abilityId, TargetId = targetId, Cards = costs ?? Array.Empty<int>() });
         Assert.True(result.Accepted, result.Error);
+    }
+
+    static void ConfirmSummon(DuelEngine duel, DuelCardState card)
+    {
+        Assert.Equal(card.InstanceId, duel.State.PendingSummonId);
+        Assert.Equal(TimingWindow.FastResponse, duel.State.Window);
+        Assert.Null(duel.State.PendingDecision);
+        Pass(duel); Pass(duel);
+        Assert.Equal(0, duel.State.PendingSummonId);
+        Assert.Contains(duel.State.TurnFacts, e => e.Kind == DuelEventKind.Summoned && e.Card.Equals(card.Ref));
     }
 
     static void ResolveToDecision(DuelEngine duel)

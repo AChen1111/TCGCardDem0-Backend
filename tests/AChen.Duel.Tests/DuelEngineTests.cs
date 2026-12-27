@@ -54,8 +54,15 @@ public sealed class DuelEngineTests
         Assert.Equal(DuelZone.Monster, hand[0].Zone);
         Assert.Equal(2, hand[0].Slot);
         Assert.Equal(TimingWindow.FastResponse, duel.State.Window);
+        Assert.Equal(hand[0].InstanceId, duel.State.PendingSummonId);
+        Assert.Equal(1, duel.State.WaitingSeat);
         Assert.False(duel.Apply(new DuelCommand { Kind = DuelCommandKind.NormalSummon, Player = 0,
             CardId = hand[1].InstanceId, Slot = 3 }).Accepted);
+        // 双方放弃无效召唤后，才进入召唤成功的响应时点。
+        Pass(duel); Pass(duel);
+        Assert.Equal(0, duel.State.PendingSummonId);
+        Assert.Equal(TimingWindow.FastResponse, duel.State.Window);
+        Assert.Equal(0, duel.State.WaitingSeat);
         Pass(duel); Pass(duel);
         Assert.Equal(TimingWindow.Open, duel.State.Window);
         Assert.False(duel.Apply(new DuelCommand { Kind = DuelCommandKind.NormalSummon, Player = 0,
@@ -89,6 +96,8 @@ public sealed class DuelEngineTests
         var attacker = duel.State.Cards.First(x => x.Owner == 1 && x.Zone == DuelZone.Hand);
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.NormalSummon, Player = 1,
             CardId = attacker.InstanceId, Slot = 0 }).Accepted);
+        Pass(duel); Pass(duel);
+        Assert.Equal(0, duel.State.PendingSummonId);
         Pass(duel); Pass(duel);
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.AdvancePhase, Player = 1, Phase = DuelPhase.Battle }).Accepted);
         Pass(duel);

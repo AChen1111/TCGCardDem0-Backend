@@ -11,7 +11,11 @@ public sealed record DuelRoomPlayer(Guid UserId, int Seat, bool Ready, bool HasD
 }
 public sealed record DuelRoomSummary(Guid Id, string Code, string Name, string HostNickname,
     int HostAvatarId, int HostAvatarFrameId, int PlayerCount);
-public sealed record DuelPreviewCard(string ViewCardId, string DefinitionId, bool Known, int Count, CardPosition Position);
+public sealed record DuelPreviewCard(string ViewCardId, string DefinitionId, bool Known, int Count, CardPosition Position)
+{
+    public string ArtId { get; init; } = "";
+    public int Rarity { get; init; }
+}
 public sealed record DuelZonePreview(long Sequence, int Seat, DuelZone Zone, IReadOnlyList<DuelPreviewCard> Cards);
 public sealed record DuelPresentationFrame(ProjectedDuelEvent Event, DuelSeatSnapshot Snapshot);
 public sealed record DuelReplaySummary(Guid Id, DateTimeOffset StartedAt, DateTimeOffset FinishedAt,
@@ -25,7 +29,11 @@ public sealed record DuelRoomView(Guid Id, string Code, string Status, int Local
     public string RuleVersion { get; init; } = DuelRulePackage.CurrentRuleVersion;
     public string RulePackageHash { get; init; } = "";
 }
-public sealed record DuelDeckRequest(string[] MainDeck, string[] ExtraDeck);
+public sealed record DuelDeckRequest(string[] MainDeck, string[] ExtraDeck)
+{
+    public DuelAppearance[] MainAppearances { get; init; } = [];
+    public DuelAppearance[] ExtraAppearances { get; init; } = [];
+}
 public sealed record DuelInputRequest(Guid RequestId, SeatInput Input);
 public sealed record DuelCommandReceipt(Guid RequestId, bool Accepted, string Error, long Sequence, long Revision);
 public sealed record DuelNamePage(long Revision, int Offset, int TotalCount, IReadOnlyList<CardNameDefinition> Items);

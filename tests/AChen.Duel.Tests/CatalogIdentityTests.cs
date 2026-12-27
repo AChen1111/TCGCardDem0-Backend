@@ -5,21 +5,19 @@ namespace AChen.Duel.Tests;
 public sealed class CatalogIdentityTests
 {
     [Fact]
-    public void TheEntireRuntimeNameCatalogMatchesTheVersionedSourceTable()
+    public void DeclarationNamesAndFingerprintComeFromTheCurrentRuleCards()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(root.FullName, "TableData", "card-name-catalog.csv"))) root = root.Parent!;
-        using var parser = new Microsoft.VisualBasic.FileIO.TextFieldParser(Path.Combine(root.FullName, "TableData", "card-name-catalog.csv"));
-        parser.SetDelimiters(","); parser.HasFieldsEnclosedInQuotes = true;
-        parser.ReadFields(); parser.ReadFields();
-        var expected = new List<(string, int, string, string, string)>();
-        while (!parser.EndOfData)
+        var cards = DuelCardCatalog.CreateDefault();
+        var ids = cards.Cards.Select(c => c.OriginalNameId).Distinct().OrderBy(id => id, StringComparer.Ordinal);
+        Assert.Equal(ids, cards.DeclarationNames.Select(n => n.NameId));
+        Assert.All(cards.DeclarationNames, name =>
         {
-            var row = parser.ReadFields()!;
-            expected.Add((row[0], int.Parse(row[1], System.Globalization.CultureInfo.InvariantCulture), row[2], row[3], row[4]));
-        }
-        var actual = CardNameCatalog.CreateDefault().Names.Select(n => (n.NameId, (int)n.Kind, n.Japanese, n.Chinese, n.English));
-        Assert.Equal(expected.OrderBy(n => n.Item1, StringComparer.Ordinal), actual.OrderBy(n => n.NameId, StringComparer.Ordinal));
+            var rule = cards.Cards.First(c => c.OriginalNameId == name.NameId);
+            Assert.Equal(rule.Kind, name.Kind);
+            Assert.Equal(rule.Name, name.Chinese);
+            Assert.NotEmpty(name.English);
+            Assert.NotEmpty(name.Japanese);
+        });
     }
 
     [Fact]
@@ -35,6 +33,8 @@ public sealed class CatalogIdentityTests
             manifest.RootElement.GetProperty("sourceFingerprint").GetString()!);
         Assert.Equal(expected, catalog.Fingerprint);
         Assert.Equal(expected, manifest.RootElement.GetProperty("fingerprint").GetString());
+        Assert.Equal(catalog.DeclarationNames.Count, manifest.RootElement.GetProperty("declarableNameCount").GetInt32());
+        Assert.Equal(catalog.NameFingerprint, manifest.RootElement.GetProperty("nameFingerprint").GetString());
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public sealed class CatalogIdentityTests
             original.Attack + 1, original.Defense, original.MonsterType, original.IsTuner, original.Attribute,
             original.Race, original.Rank, original.LinkRating, original.LinkArrows, original.OriginalNameId,
             original.MaxCopies, original.SetCodes.ToArray(), original.SpellTrapType, original.Name, original.RulesText,
-            original.MaterialText, original.OfficialSourceUrl, original.Abilities.ToArray(), original.CanNormalSummon);
+            original.MaterialText, original.OfficialSourceUrl, original.Abilities.ToArray(), original.CanNormalSummon, original.Declaration.Japanese, original.Declaration.English);
         var aliases = new Dictionary<string, string> { ["14558128"] = "14558127" };
         string first = DuelCardDataDigest.Compute(printed.Cards, aliases, "identical-source");
         string second = DuelCardDataDigest.Compute(printed.Cards.Select(c => c.CardId == original.CardId ? changed : c), aliases, "identical-source");

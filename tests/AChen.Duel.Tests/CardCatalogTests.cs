@@ -23,16 +23,22 @@ public sealed class CardCatalogTests
     }
 
     [Fact]
-    public void CatalogContainsExactlyTheConfiguredNinetyOneRuleCards()
+    public void CatalogMatchesConfiguredRuleCardsAndCopyLimits()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(root.FullName, "TableData", "Cards.csv"))) root = root.Parent!;
         var configured = File.ReadAllLines(Path.Combine(root.FullName, "TableData", "Cards.csv"))
             .Skip(2).Where(line => line.Length != 0).Select(line => line.Split(',')[0]).OrderBy(id => id);
+        var limits = File.ReadLines(Path.Combine(root.FullName, "TableData", "card-banlist.csv"))
+            .Skip(2).Where(line => line.Length != 0).Select(line => line.Split(','))
+            .ToDictionary(row => row[0], row => int.Parse(row[1], System.Globalization.CultureInfo.InvariantCulture));
+        using var manifest = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(root.FullName, "Tools", "Duel", "card-catalog-manifest.json")));
         var catalog = DuelCardCatalog.CreateDefault();
 
         Assert.Equal(configured, catalog.Cards.Select(card => card.CardId).OrderBy(id => id));
-        Assert.Equal(91, catalog.Cards.Count);
+        Assert.Equal(manifest.RootElement.GetProperty("ruleCardCount").GetInt32(), catalog.Cards.Count);
+        Assert.All(catalog.Cards, card => Assert.Equal(limits.GetValueOrDefault(card.CardId, 3), card.MaxCopies));
     }
 
     [Fact]
@@ -61,8 +67,8 @@ public sealed class CardCatalogTests
         var catalog = DuelCardCatalog.CreateDefault();
         Assert.Equal("14558127", catalog.ResolveCardId("14558128"));
         Assert.Same(catalog.Get("14558127"), catalog.Get("14558128"));
-        Assert.Equal(1, catalog.Get("14558128").MaxCopies);
-        Assert.Equal(0, catalog.Get("23434538").MaxCopies);
+        Assert.Equal(2, catalog.Get("14558128").MaxCopies);
+        Assert.Equal(1, catalog.Get("23434538").MaxCopies);
         Assert.Equal(2, catalog.Get("21143940").MaxCopies);
         Assert.Equal(3, catalog.Get("89631139").MaxCopies);
         Assert.Equal("26077389", catalog.Get("26077389").CardId);
@@ -99,21 +105,16 @@ public sealed class CardCatalogTests
     }
 
     [Fact]
-    public void DeclarationCatalogIncludesCardsOutsideThePlayablePoolButExcludesTokensAndRuleAliases()
+    public void DeclarationIsLimitedToOriginalNamesInThisProject()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(root.FullName, "TableData", "Cards.csv"))) root = root.Parent!;
-        using var parser = new Microsoft.VisualBasic.FileIO.TextFieldParser(Path.Combine(root.FullName, "TableData", "card-name-catalog.csv"));
-        parser.SetDelimiters(",");
-        parser.HasFieldsEnclosedInQuotes = true;
-        parser.ReadFields(); parser.ReadFields();
-        var names = new Dictionary<string, string[]>();
-        while (!parser.EndOfData) { var row = parser.ReadFields()!; names.Add(row[0], row); }
-        Assert.Contains("46986414", names.Keys); // Dark Magician: legal name, outside this playable pool.
-        Assert.DoesNotContain("00176393", names.Keys); // Koa'ki Meiru Token.
-        Assert.DoesNotContain("00295517", names.Keys); // A Legendary Ocean is named Umi by rule.
-        Assert.Contains("22702055", names.Keys);
-        Assert.Contains("26077387", names.Keys); // Canonical original name for project Raye art ID.
+        var catalog = DuelCardCatalog.CreateDefault();
+        Assert.False(catalog.CanDeclare("46986414", RuleCardKind.Monster));
+        Assert.False(catalog.CanDeclare("00176393", RuleCardKind.Monster));
+        Assert.False(catalog.CanDeclare("00295517", RuleCardKind.Spell));
+        Assert.True(catalog.CanDeclare("26077387", RuleCardKind.Monster));
+        Assert.False(catalog.CanDeclare("26077389", RuleCardKind.Monster));
+        Assert.True(catalog.CanDeclare(catalog.Get("14558128").OriginalNameId, RuleCardKind.Monster));
+        Assert.False(catalog.CanDeclare("14558128", RuleCardKind.Monster));
     }
 
     [Fact]

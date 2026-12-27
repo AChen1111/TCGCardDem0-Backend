@@ -12,7 +12,12 @@ public sealed class BlueEyesTriggerTests
         while (engine.State.Phase != DuelPhase.Main1) Pass(engine);
         var sage = engine.State.Cards.First(c => c.DefinitionId == "08240199" && c.Zone == DuelZone.Hand);
         Assert.True(engine.Apply(new DuelCommand { Kind = DuelCommandKind.NormalSummon, Player = 0, CardId = sage.InstanceId }).Accepted);
+        Assert.Equal(sage.InstanceId, engine.State.PendingSummonId);
+        Assert.Null(engine.State.PendingDecision);
+        Pass(engine); Pass(engine);
         var offer = Assert.IsType<DuelDecision>(engine.State.PendingDecision);
+        Assert.Equal(sage.InstanceId, offer.SourceId);
+        Assert.Equal(DecisionKind.YesNo, offer.Kind);
         Assert.True(engine.Apply(new DuelCommand { Kind = DuelCommandKind.Answer, Player = 0, DecisionId = offer.Id, Options = new[] { "yes" } }).Accepted);
         Pass(engine); Pass(engine);
         var search = Assert.IsType<DuelDecision>(engine.State.PendingDecision);

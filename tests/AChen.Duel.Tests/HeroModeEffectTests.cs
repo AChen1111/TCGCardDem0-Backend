@@ -10,6 +10,8 @@ public sealed class HeroModeEffectTests
         var duel = Create();
         var stratos = duel.State.Cards.Single(card => card.DefinitionId == "40044918");
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.NormalSummon, Player = 0, CardId = stratos.InstanceId }).Accepted);
+        Assert.Equal(stratos.InstanceId, duel.State.PendingSummonId);
+        Pass(duel); Pass(duel);
         Answer(duel, "yes"); Answer(duel, "search");
         Assert.Contains(duel.QueryLegalActions(1), action => action.AbilityId == "14558127.1");
         var ash = duel.State.Cards.Single(card => card.DefinitionId == "14558127");

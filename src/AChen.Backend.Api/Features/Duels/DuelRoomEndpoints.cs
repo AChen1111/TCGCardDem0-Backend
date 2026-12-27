@@ -34,7 +34,7 @@ public static class DuelRoomEndpoints
             Results.Ok(service.SubmitDeck(UserId(context), id, request)))
             .WithMetadata(new RequestSizeLimitAttribute(16 * 1024));
         rooms.MapPost("/{id:guid}/ready", (Guid id, ReadyRoomRequest request, HttpContext context, DuelRoomService service) =>
-            Results.Ok(service.SetReady(UserId(context), id, request.Ready)));
+            Results.Ok(service.SetReady(UserId(context), id, request.Ready, request.RulePackageHash)));
         rooms.MapPost("/{id:guid}/return", (Guid id, HttpContext context, DuelRoomService service) =>
             Results.Ok(service.ReturnToRoom(UserId(context), id)));
         rooms.MapDelete("/{id:guid}", (Guid id, HttpContext context, DuelRoomService service) =>
@@ -51,4 +51,4 @@ public static class DuelRoomEndpoints
 }
 
 public sealed record JoinRoomRequest(string Code);
-public sealed record ReadyRoomRequest(bool Ready);
+public sealed record ReadyRoomRequest(bool Ready, string? RulePackageHash = null);

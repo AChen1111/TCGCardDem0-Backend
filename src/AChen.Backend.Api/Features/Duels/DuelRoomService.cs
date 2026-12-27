@@ -20,7 +20,6 @@ public sealed class DuelRoomService
     readonly Dictionary<string, Room> codes = new(StringComparer.Ordinal);
     readonly Dictionary<Guid, Room> memberships = new();
     readonly DuelCardCatalog catalog = DuelCardCatalog.CreateDefault();
-    readonly CardNameCatalog names = CardNameCatalog.CreateDefault();
 
     public DuelRoomService(TimeProvider clock)
         : this(clock, new DuelRoomCardSupport(CardRuleCatalog.CreateDefault(DuelCardCatalog.CreateDefault()))) { }
@@ -77,8 +76,11 @@ public sealed class DuelRoomService
                     (c.RevealedToMask & (1 << viewer)) != 0 || c.Controller == viewer ||
                     c.Position is not (CardPosition.FaceDown or CardPosition.FaceDownDefense) })
                 .OrderBy(c => c.Known ? c.Card.DefinitionId : "", StringComparer.Ordinal)
+                .ThenBy(c => c.Known ? c.Card.ArtId : "", StringComparer.Ordinal)
+                .ThenBy(c => c.Known ? c.Card.Rarity : 0)
                 .Select(c => new DuelPreviewCard(zone == DuelZone.Deck || !c.Known ? "" : room.Projections[viewer].PreviewHandle(c.Card),
-                    c.Known ? c.Card.DefinitionId : "", c.Known, 1, c.Card.Position)).ToArray();
+                    c.Known ? c.Card.DefinitionId : "", c.Known, 1, c.Card.Position)
+                    { ArtId = c.Known ? c.Card.ArtId : "", Rarity = c.Known ? c.Card.Rarity : 0 }).ToArray();
             return new DuelZonePreview(room.Sequence, seat, zone, cards);
         }
     }
@@ -92,7 +94,8 @@ public sealed class DuelRoomService
             {
                 var code = NewCode();
                 while (codes.ContainsKey(code)) code = NewCode();
-                room = new Room { Code = code, CreatedAt = clock.GetUtcNow(), LastActivityAt = clock.GetUtcNow() };
+                room = new Room { Code = code, CreatedAt = clock.GetUtcNow(), LastActivityAt = clock.GetUtcNow(),
+                    RulePackage = DuelRulePackage.CreateDefault(catalog) };
                 room.Players.Add(userId);
                 rooms.Add(room.Id, room); codes.Add(code, room); memberships.Add(userId, room);
             }
@@ -181,7 +184,7 @@ public sealed class DuelRoomService
             RequireMember(room, userId);
             AdvanceClock(room);
             RequireWaiting(room);
-            room.Decks[userId] = ValidateDeck(deck);
+            room.Decks[userId] = ValidateDeck(userId, deck);
             room.Ready.Remove(userId);
             room.Sequence++;
             Publish(room);
@@ -189,7 +192,7 @@ public sealed class DuelRoomService
         }
     }
 
-    public DuelRoomView SetReady(Guid userId, Guid roomId, bool ready)
+    public DuelRoomView SetReady(Guid userId, Guid roomId, bool ready, string? rulePackageHash = null)
     {
         var room = Find(roomId);
         lock (room.Gate)
@@ -198,6 +201,8 @@ public sealed class DuelRoomService
             AdvanceClock(room);
             RequireWaiting(room);
             if (ready && !room.Decks.ContainsKey(userId)) throw Error(409, "DECK_REQUIRED", "请先提交合法好友构筑");
+            if (ready && rulePackageHash != null && rulePackageHash != room.RulePackage.Fingerprint)
+                throw Error(409, "DUEL_RULE_PACKAGE_MISMATCH", "决斗规则版本不一致，请更新后重试");
             if (ready) RequireCardSupport(room.Decks[userId]);
             if (ready) room.Ready.Add(userId); else room.Ready.Remove(userId);
             TryStart(room);
@@ -240,9 +245,12 @@ public sealed class DuelRoomService
         if (room.Status != "Waiting" || room.Players.Count != 2 || room.Ready.Count != 2
             || room.Players.Any(player => !room.Connections.ContainsKey(player))) return;
         foreach (var player in room.Players) RequireCardSupport(room.Decks[player]);
-        var start = room.RulePackage.Freeze(starts.Create(
+        var proposed = starts.Create(
             room.Players.Select(id => (string[])room.Decks[id].MainDeck.Clone()).ToArray(),
-            room.Players.Select(id => (string[])room.Decks[id].ExtraDeck.Clone()).ToArray()));
+            room.Players.Select(id => (string[])room.Decks[id].ExtraDeck.Clone()).ToArray());
+        proposed.MainAppearances = room.Players.Select(id => room.Decks[id].MainAppearances).ToArray();
+        proposed.ExtraAppearances = room.Players.Select(id => room.Decks[id].ExtraAppearances).ToArray();
+        var start = room.RulePackage.Freeze(proposed);
         room.Engine = new DuelEngine(catalog, start);
         room.Replay = new DuelReplayRecorder(start, room.Engine.State);
         room.Status = "Running";
@@ -376,12 +384,12 @@ public sealed class DuelRoomService
                 throw Error(409, "STALE_OR_INVALID_ACTION", "当前席位的名称宣言动作已失效");
             var candidateIds = declaration.NameCandidates(new EffectContext(room.Engine, seat, command.CardId))
                 .Distinct(StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
-            var matches = names.Names.Where(name => candidateIds.Contains(name.NameId)
+            var matches = catalog.DeclarationNames.Where(name => candidateIds.Contains(name.NameId)
                 && (query.Length == 0 || name.NameId.Contains(query, StringComparison.OrdinalIgnoreCase)
                     || name.Chinese.Contains(query, StringComparison.OrdinalIgnoreCase)
                     || name.Japanese.Contains(query, StringComparison.OrdinalIgnoreCase)
                     || name.English.Contains(query, StringComparison.OrdinalIgnoreCase)))
-                .OrderBy(name => name.NameId, StringComparer.Ordinal).ToArray();
+                .ToArray();
             return new DuelNamePage(room.Engine.State.Revision, offset, matches.Length, matches.Skip(offset).Take(100).ToArray());
         }
     }
@@ -591,18 +599,61 @@ public sealed class DuelRoomService
         { RulePackageHash = room.RulePackage.Fingerprint, RuleVersion = room.RulePackage.RuleVersion,
             ProtocolVersion = room.RulePackage.ProtocolVersion };
 
-    static DuelDeckRequest CopyDeck(DuelDeckRequest deck) => new((string[])deck.MainDeck.Clone(), (string[])deck.ExtraDeck.Clone());
-
-    DuelDeckRequest ValidateDeck(DuelDeckRequest deck)
+    static DuelDeckRequest CopyDeck(DuelDeckRequest deck) => new((string[])deck.MainDeck.Clone(), (string[])deck.ExtraDeck.Clone())
     {
-        if (deck.MainDeck.Length is < 40 or > 60 || deck.ExtraDeck.Length > 15)
+        MainAppearances = (DuelAppearance[])deck.MainAppearances.Clone(),
+        ExtraAppearances = (DuelAppearance[])deck.ExtraAppearances.Clone()
+    };
+
+    DuelDeckRequest ValidateDeck(Guid userId, DuelDeckRequest deck)
+    {
+        if (deck.MainDeck is not { Length: >= 40 and <= 60 } || deck.ExtraDeck is not { Length: <= 15 })
             throw Error(422, "INVALID_DUEL_DECK", "主卡组需为40至60张，额外卡组至多15张");
         var main = Normalize(deck.MainDeck, false);
         var extra = Normalize(deck.ExtraDeck, true);
         foreach (var group in main.Concat(extra).GroupBy(id => catalog.Get(id).OriginalNameId, StringComparer.Ordinal))
             if (group.Count() > group.Min(id => catalog.Get(id).MaxCopies))
                 throw Error(422, "INVALID_DUEL_DECK", "卡组违反当前同名或禁限数量限制");
-        return new DuelDeckRequest(main, extra);
+        var normalized = new DuelDeckRequest(main, extra)
+        {
+            MainAppearances = NormalizeAppearances(main, deck.MainAppearances),
+            ExtraAppearances = NormalizeAppearances(extra, deck.ExtraAppearances)
+        };
+        ValidateCosmetics(userId, normalized);
+        return normalized;
+    }
+
+    DuelAppearance[] NormalizeAppearances(string[] ids, DuelAppearance[] entries)
+    {
+        if (entries == null || entries.Length != 0 && entries.Length != ids.Length)
+            throw Error(422, "INVALID_DUEL_DECK", "卡组与外观数量不一致");
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var appearance = entries[i];
+            if (appearance == null || string.IsNullOrEmpty(appearance.ArtId) || appearance.Rarity is < 0 or > 4
+                || catalog.ResolveCardId(appearance.ArtId) != ids[i])
+                throw Error(422, "INVALID_DUEL_DECK", "卡面与规则卡号不匹配或材质版本无效");
+        }
+        return (DuelAppearance[])entries.Clone();
+    }
+
+    void ValidateCosmetics(Guid userId, DuelDeckRequest deck)
+    {
+        // 好友房继续允许普通原画自由构筑。各异画只检查解锁，特殊材质在所有画之间共用数量。
+        if (scopes == null) return;
+        var selected = deck.MainDeck.Zip(deck.MainAppearances).Concat(deck.ExtraDeck.Zip(deck.ExtraAppearances))
+            .Where(pair => pair.First != pair.Second.ArtId || pair.Second.Rarity != 0).ToArray();
+        if (selected.Length == 0) return;
+        using var scope = scopes.CreateScope();
+        var profile = scope.ServiceProvider.GetRequiredService<AppDbContext>().PlayerProfiles.AsNoTracking().Single(x => x.UserId == userId);
+        if (selected.Any(pair => pair.First != pair.Second.ArtId && !profile.OwnedArtIds.Contains(pair.Second.ArtId)))
+            throw Error(422, "INVALID_DUEL_DECK", "卡组包含未解锁的异画");
+        foreach (var group in selected.Where(pair => pair.Second.Rarity != 0).GroupBy(pair => (CardId: pair.First, pair.Second.Rarity)))
+        {
+            var owned = profile.OwnedCards.Where(card => card.Rarity == group.Key.Rarity &&
+                catalog.ResolveCardId(card.CardId) == group.Key.CardId).Sum(card => card.Count);
+            if (group.Count() > owned) throw Error(422, "INVALID_DUEL_DECK", "卡组中的材质数量超过持有量");
+        }
     }
 
     string[] Normalize(string[] ids, bool extra)
@@ -611,6 +662,7 @@ public sealed class DuelRoomService
         for (var i = 0; i < ids.Length; i++)
         {
             CardDefinition card;
+            if (string.IsNullOrEmpty(ids[i])) throw Error(422, "INVALID_DUEL_DECK", "卡牌编号不能为空");
             try { card = catalog.Get(ids[i]); }
             catch (KeyNotFoundException) { throw Error(422, "INVALID_DUEL_DECK", "构筑含当前卡池以外的卡牌"); }
             if (card.IsExtra != extra) throw Error(422, "INVALID_DUEL_DECK", "卡牌放入了错误的主或额外卡组区域");
@@ -637,7 +689,7 @@ public sealed class DuelRoomService
         public List<(DuelEvent Fact, ProjectedDuelEvent Event, DuelSeatSnapshot Snapshot)>[] StageFrames { get; } = { new(), new() };
         public object Gate { get; } = new();
         public bool Closed { get; set; }
-        public DuelRulePackage RulePackage { get; } = DuelRulePackage.CreateDefault(DuelCardCatalog.CreateDefault());
+        public required DuelRulePackage RulePackage { get; init; }
         public Guid Id { get; } = Guid.NewGuid();
         public required string Code { get; init; }
         public DateTimeOffset CreatedAt { get; init; }

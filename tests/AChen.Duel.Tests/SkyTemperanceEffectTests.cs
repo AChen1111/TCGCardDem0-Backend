@@ -18,6 +18,8 @@ public sealed class SkyTemperanceEffectTests
         var summon = duel.Apply(new DuelCommand { Kind = DuelCommandKind.SpecialSummon, Player = 0,
             CardId = temperance.InstanceId, Cards = new[] { linkMaterial.InstanceId, warrior.InstanceId }, Slot = 5 });
         Assert.True(summon.Accepted, summon.Error);
+        Assert.Equal(temperance.InstanceId, duel.State.PendingSummonId);
+        Pass(duel); Pass(duel);
         Answer(duel, "yes");
         var spell = duel.State.Cards.Single(card => card.DefinitionId == "70368879");
         Answer(duel, spell.InstanceId.ToString()); Answer(duel, target.InstanceId.ToString());

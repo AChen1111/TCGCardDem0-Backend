@@ -350,13 +350,19 @@ public sealed class BlueMonsterEffectTests
         Assert.True(summon.Accepted, summon.Error);
         Assert.Equal(DuelZone.Graveyard, enemy.Zone);
         Assert.Equal(1, kaijus[0].Controller);
-        Assert.Equal(0, Assert.Single(summon.Events.Where(e => e.Kind == DuelEventKind.Summoned)).Player);
+        Assert.DoesNotContain(summon.Events, e => e.Kind == DuelEventKind.Summoned);
+        Assert.Equal(1, duel.State.WaitingSeat);
+        Assert.Equal(0, duel.State.PendingSummonBefore.Controller);
+        var confirmed = ConfirmSummon(duel, kaijus[0]);
+        Assert.Equal(0, confirmed.Player);
+        Assert.Equal(1, confirmed.After.Controller);
         Assert.Empty(duel.State.Chain);
         PassTwice(duel);
         var own = duel.Apply(new DuelCommand { Kind = DuelCommandKind.SpecialSummon, Player = 0, CardId = kaijus[1].InstanceId,
             AbilityId = "55063751.2", Slot = 0 });
         Assert.True(own.Accepted, own.Error);
         Assert.Equal(0, kaijus[1].Controller);
+        Assert.Equal(0, ConfirmSummon(duel, kaijus[1]).Player);
         Assert.Empty(duel.State.Chain);
     }
 
@@ -424,6 +430,7 @@ public sealed class BlueMonsterEffectTests
         var result = duel.Apply(new DuelCommand { Kind = DuelCommandKind.SpecialSummon, Player = 0,
             CardId = moonlight.InstanceId, Cards = materials.Select(c => c.InstanceId).ToArray(), Slot = 0 });
         Assert.True(result.Accepted, result.Error);
+        ConfirmSummon(duel, moonlight);
         Assert.Equal(DecisionKind.ChooseCards, duel.State.PendingDecision?.Kind);
         Answer(duel, enemy.InstanceId.ToString()); PassTwice(duel);
         Assert.Equal(DuelZone.Hand, enemy.Zone);
@@ -460,6 +467,7 @@ public sealed class BlueMonsterEffectTests
         var summon = duel.Apply(new DuelCommand { Kind = DuelCommandKind.SpecialSummon, Player = 0,
             CardId = azure.InstanceId, Cards = new[] { tuner.InstanceId, whites[0].InstanceId }, Slot = 0 });
         Assert.True(summon.Accepted, summon.Error);
+        ConfirmSummon(duel, azure);
         Assert.Equal("40908371.1", Assert.Single(duel.State.Chain).AbilityId);
         PassTwice(duel);
         foreach (var dragon in new[] { azure, whites[1] })
@@ -609,6 +617,19 @@ public sealed class BlueMonsterEffectTests
         var result = duel.Apply(new DuelCommand { Kind = DuelCommandKind.Activate, Player = source.Controller,
             CardId = source.InstanceId, AbilityId = ability, TargetId = target, Cards = costs });
         Assert.True(result.Accepted, result.Error);
+    }
+    static DuelEvent ConfirmSummon(DuelEngine duel, DuelCardState card)
+    {
+        Assert.Equal(card.InstanceId, duel.State.PendingSummonId);
+        var first = duel.Apply(new DuelCommand { Kind = DuelCommandKind.Pass, Player = duel.State.WaitingSeat });
+        Assert.True(first.Accepted, first.Error);
+        Assert.DoesNotContain(first.Events, e => e.Kind == DuelEventKind.Summoned);
+        var second = duel.Apply(new DuelCommand { Kind = DuelCommandKind.Pass, Player = duel.State.WaitingSeat });
+        Assert.True(second.Accepted, second.Error);
+        Assert.Equal(0, duel.State.PendingSummonId);
+        var confirmed = Assert.Single(second.Events, e => e.Kind == DuelEventKind.Summoned);
+        Assert.Equal(card.InstanceId, confirmed.Card.InstanceId);
+        return confirmed;
     }
     static void PassTwice(DuelEngine duel)
     {

@@ -63,6 +63,24 @@ public sealed class DeckEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
     }
 
     [Fact]
+    public async Task Deck_roundtrip_preserves_artwork_per_copy_and_legacy_entries()
+    {
+        using var client = await SignInAsync("Art" + Guid.NewGuid().ToString("N")[..12], true);
+        var created = (await (await client.PostAsJsonAsync(Root, new { name = "版本" })).Content.ReadFromJsonAsync<DeckPayload>())!;
+        var mainDeck = new[]
+        {
+            new Entry("14558127", 1, 1, "14558127"),
+            new Entry("14558127", 1, 1, "14558128"),
+            new Entry("23434538", 0, 1)
+        };
+        var body = new { name = created.Name, mainDeck, extraDeck = Array.Empty<Entry>(), expectedRevision = 0 };
+        var saved = await client.PutAsJsonAsync($"{Root}/{created.Id}", body);
+        saved.EnsureSuccessStatusCode();
+        var loaded = (await client.GetFromJsonAsync<DeckPayload>($"{Root}/{created.Id}"))!;
+        Assert.Equal(mainDeck, loaded.MainDeck);
+    }
+
+    [Fact]
     public async Task Delete_requires_current_revision_and_removes_only_the_owned_deck()
     {
         using var owner = await SignInAsync("Owner" + Guid.NewGuid().ToString("N")[..12], true);
@@ -93,6 +111,7 @@ public sealed class DeckEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
     [InlineData("{\"name\":\"draft\",\"mainDeck\":null,\"extraDeck\":[],\"expectedRevision\":0}")]
     [InlineData("{\"name\":\"draft\",\"mainDeck\":[null],\"extraDeck\":[],\"expectedRevision\":0}")]
     [InlineData("{\"name\":\"draft\",\"mainDeck\":[{\"cardId\":\"\",\"rarity\":0,\"count\":1}],\"extraDeck\":[],\"expectedRevision\":0}")]
+    [InlineData("{\"name\":\"draft\",\"mainDeck\":[{\"cardId\":\"001\",\"artId\":\" \",\"rarity\":0,\"count\":1}],\"extraDeck\":[],\"expectedRevision\":0}")]
     [InlineData("{\"name\":\"draft\",\"mainDeck\":[{\"cardId\":\"001\",\"rarity\":0,\"count\":0}],\"extraDeck\":[],\"expectedRevision\":0}")]
     [InlineData("{\"name\":\"draft\",\"mainDeck\":[],\"extraDeck\":[]}")]
     public async Task Invalid_save_structure_leaves_saved_version_intact(string json)
@@ -144,7 +163,7 @@ public sealed class DeckEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
         return client;
     }
 
-    private sealed record Entry(string CardId, int Rarity, int Count);
+    private sealed record Entry(string CardId, int Rarity, int Count, string? ArtId = null);
     private sealed record DeckPayload(Guid Id, string Name, Entry[] MainDeck, Entry[] ExtraDeck,
         long Revision, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 }

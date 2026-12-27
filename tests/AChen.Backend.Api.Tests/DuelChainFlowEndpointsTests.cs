@@ -195,6 +195,9 @@ public sealed class DuelChainFlowEndpointsTests(ApiFactory factory) : IClassFixt
             var normal = summonDuel.GetProperty("actions").EnumerateArray().Single(a => a.GetProperty("kind").GetInt32() == (int)DuelCommandKind.NormalSummon
                 && a.GetProperty("sourceViewCardId").GetString() == sageHandle);
             using var summoned = await Rpc(sockets[0], Input(summonDuel, normal), timeout.Token);
+            Assert.True(summoned.RootElement.GetProperty("result").GetProperty("accepted").GetBoolean());
+            // 先让双方放弃无效召唤，贤士的检索才会进入可选诱发窗口。
+            await Pass(clients, sockets, roomId, timeout.Token); await Pass(clients, sockets, roomId, timeout.Token);
             using var offered = await State(host, roomId); var offerDuel = offered.RootElement.GetProperty("duel");
             Assert.Equal((int)DecisionKind.YesNo, offerDuel.GetProperty("decision").GetProperty("kind").GetInt32());
             var yes = offerDuel.GetProperty("decision").GetProperty("options").EnumerateArray().Single(o => o.GetProperty("label").GetString() == "发动");
@@ -234,8 +237,9 @@ public sealed class DuelChainFlowEndpointsTests(ApiFactory factory) : IClassFixt
         for (ulong seed = 1; seed <= 20000; seed++)
         {
             var engine = new DuelEngine(catalog, new DuelStartRecord { MainDecks = new[] { first, second }, Seed = seed, FirstPlayer = 0 });
-            if (hand0.All(id => engine.State.Cards.Any(c => c.Owner == 0 && c.Zone == DuelZone.Hand && c.DefinitionId == id))
-                && hand1.All(id => engine.State.Cards.Any(c => c.Owner == 1 && c.Zone == DuelZone.Hand && c.DefinitionId == id))) return seed;
+            // 按能力 ID 选取动作时，起手中每个指定卡名应只有一个实例。
+            if (hand0.All(id => engine.State.Cards.Count(c => c.Owner == 0 && c.Zone == DuelZone.Hand && c.DefinitionId == id) == 1)
+                && hand1.All(id => engine.State.Cards.Count(c => c.Owner == 1 && c.Zone == DuelZone.Hand && c.DefinitionId == id) == 1)) return seed;
         }
         throw new InvalidOperationException("No seeded opening satisfies this deterministic gameplay fixture.");
     }

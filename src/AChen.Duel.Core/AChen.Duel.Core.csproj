@@ -6,6 +6,10 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <Compile Include="../../../Assets/Scripts/Network/GameConfig/BinaryTable.cs" Link="Shared/BinaryTable.cs" />
+    <Content Include="../../../Assets/GameConfiguration/duel-*.bytes" Link="GameConfig/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Compile Include="../../../Assets/Scripts/Duel/Shared/**/*.cs" Link="Shared/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

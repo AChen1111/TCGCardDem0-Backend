@@ -13,6 +13,8 @@
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
     <Using Include="Xunit" />
+    <Content Include="../../../GameConfig/Effects/*.json" Link="GameConfig/Effects/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/AChen.Duel.Core/AChen.Duel.Core.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(DuelTestPattern)' != ''">

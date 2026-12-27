@@ -13,7 +13,10 @@ public sealed class TemporaryEffectTests
         while (duel.State.Phase != DuelPhase.Main1) Pass(duel);
         var target = duel.State.Cards.First(c => c.Owner == 0 && c.Zone == DuelZone.Hand);
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.NormalSummon, Player = 0, CardId = target.InstanceId }).Accepted);
+        Assert.DoesNotContain(duel.QueryLegalActions(1), a => a.AbilityId == "97268402.1");
+        Pass(duel); Pass(duel);
         Pass(duel);
+        Assert.Contains(duel.QueryLegalActions(1), a => a.AbilityId == "97268402.1" && a.Targets.Contains(target.Ref));
         var veiler = duel.State.Cards.First(c => c.Owner == 1 && c.Zone == DuelZone.Hand);
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.Activate, Player = 1, CardId = veiler.InstanceId,
             AbilityId = "97268402.1", TargetId = target.InstanceId }).Accepted);

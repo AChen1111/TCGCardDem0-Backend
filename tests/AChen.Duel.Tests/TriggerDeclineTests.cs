@@ -13,7 +13,10 @@ public sealed class TriggerDeclineTests
         while (duel.State.Phase != DuelPhase.Main1) Pass(duel);
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.NormalSummon,
             Player = 0, CardId = 1 }).Accepted);
+        Assert.Equal(1, duel.State.PendingSummonId);
+        Pass(duel); Pass(duel);
         var decision = Assert.IsType<DuelDecision>(duel.State.PendingDecision);
+        Assert.Equal(DecisionKind.YesNo, decision.Kind);
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.Answer,
             Player = 0, DecisionId = decision.Id, Options = new[] { "no" } }).Accepted);
         Assert.Null(duel.State.PendingDecision);

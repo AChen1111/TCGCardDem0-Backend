@@ -21,6 +21,8 @@ public sealed class HeroLinkEffectTests
         var summon = duel.Apply(new DuelCommand { Kind = DuelCommandKind.SpecialSummon, Player = 0,
             CardId = cross.InstanceId, Cards = materials.Select(card => card.InstanceId).ToArray(), Slot = 5 });
         Assert.True(summon.Accepted, summon.Error);
+        Assert.Equal(cross.InstanceId, duel.State.PendingSummonId);
+        Pass(duel); Pass(duel);
         Answer(duel, "yes"); Answer(duel, malicious.InstanceId.ToString());
         Pass(duel); Pass(duel); Answer(duel, "0"); Answer(duel, "defense");
         Assert.Equal(DuelZone.Monster, malicious.Zone);
@@ -64,6 +66,8 @@ public sealed class HeroLinkEffectTests
         var devicer = duel.State.Cards.Single(card => card.DefinitionId == "19324993");
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.SpecialSummon, Player = 0,
             CardId = devicer.InstanceId, Cards = materials.Select(card => card.InstanceId).ToArray(), Slot = 5 }).Accepted);
+        Assert.Equal(devicer.InstanceId, duel.State.PendingSummonId);
+        Pass(duel); Pass(duel);
         Answer(duel, "yes"); Pass(duel); Pass(duel);
         Answer(duel, duel.State.PendingDecision.Options.Single().Id);
         Assert.Equal(2, duel.State.PendingDecision.Options.Count);
@@ -86,6 +90,8 @@ public sealed class HeroLinkEffectTests
         poly.Zone = DuelZone.Graveyard; poly.Position = CardPosition.FaceUp;
         var vyon = duel.State.Cards.Single(card => card.DefinitionId == "27780618");
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.NormalSummon, Player = 0, CardId = vyon.InstanceId, Slot = 1 }).Accepted);
+        Assert.Equal(vyon.InstanceId, duel.State.PendingSummonId);
+        Pass(duel); Pass(duel);
         Assert.Equal("trigger.target", duel.State.PendingDecision.Continuation);
         Answer(duel, poly.InstanceId.ToString());
         if (duel.State.PendingDecision != null) Answer(duel, "no");

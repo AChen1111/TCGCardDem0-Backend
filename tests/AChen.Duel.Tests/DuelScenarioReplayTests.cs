@@ -36,8 +36,15 @@ public sealed class DuelScenarioReplayTests
         Pass(); Pass();
         var crossout = Assert.IsType<DuelDecision>(duel.State.PendingDecision);
         Assert.Equal(3, duel.State.Chain.Count);
+        // 灰流丽现可投入两张。核对牌库中每个合法实例，再明确选择预置的第六张卡。
+        var copies = duel.State.Cards.Where(c => c.Owner == 0 && c.Zone == DuelZone.Deck && c.DefinitionId == "14558127")
+            .Select(c => c.InstanceId).OrderBy(id => id).ToArray();
+        Assert.Equal(2, copies.Length);
+        Assert.Equal(copies, crossout.Options.Select(o => o.Card.InstanceId).OrderBy(id => id));
+        var selected = crossout.Options.Single(o => o.Card.InstanceId == 6);
         Apply(new DuelCommand { Kind = DuelCommandKind.Answer, Player = 0, DecisionId = crossout.Id, Options = new[] { "invalid" } }, false);
-        Apply(new DuelCommand { Kind = DuelCommandKind.Answer, Player = 0, DecisionId = crossout.Id, Options = new[] { crossout.Options.Single().Id } });
+        Apply(new DuelCommand { Kind = DuelCommandKind.Answer, Player = 0, DecisionId = crossout.Id, Options = new[] { selected.Id } });
+        Assert.Equal(DuelZone.Banished, duel.State.Cards.Single(c => c.InstanceId == selected.Card.InstanceId).Zone);
         Assert.Equal("79814787.1", Assert.Single(duel.State.Chain).AbilityId);
         Pass(); Pass();
         var legend = Assert.IsType<DuelDecision>(duel.State.PendingDecision);
@@ -45,7 +52,7 @@ public sealed class DuelScenarioReplayTests
         var opponent = new SeatProjection(1).Project(duel.State, duel.QueryLegalActions(1));
         Assert.Null(opponent.Decision);
         Assert.DoesNotContain(opponent.Cards, c => c.Owner == 0 && c.Zone == DuelZone.Hand);
-        Apply(new DuelCommand { Kind = DuelCommandKind.Answer, Player = 0, DecisionId = crossout.Id, Options = new[] { crossout.Options[0].Id } }, false);
+        Apply(new DuelCommand { Kind = DuelCommandKind.Answer, Player = 0, DecisionId = crossout.Id, Options = new[] { selected.Id } }, false);
         Apply(new DuelCommand { Kind = DuelCommandKind.Answer, Player = 0, DecisionId = legend.Id, Options = new[] { legend.Options[0].Id } });
         Assert.Empty(duel.State.Chain);
         Assert.Contains(facts, f => f.Kind == DuelEventKind.Negated && f.Detail == "14558127.1" && !f.ActivationNegated);

@@ -15,7 +15,7 @@ public sealed class PlayerDeck
     public User User { get; set; } = null!;
 }
 
-public sealed record DeckCardEntry(string CardId, int Rarity, int Count);
+public sealed record DeckCardEntry(string CardId, int Rarity, int Count, string? ArtId = null);
 public sealed record CreateDeckRequest(string Name);
 public sealed record SaveDeckRequest(string Name, DeckCardEntry[] MainDeck, DeckCardEntry[] ExtraDeck, long? ExpectedRevision);
 public sealed record DeckResponse(Guid Id, string Name, IReadOnlyList<DeckCardEntry> MainDeck,

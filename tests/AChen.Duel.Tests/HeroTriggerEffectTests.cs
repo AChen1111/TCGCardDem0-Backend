@@ -14,6 +14,8 @@ public sealed class HeroTriggerEffectTests
         var vyon = duel.State.Cards.Single(card => card.DefinitionId == "27780618");
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.NormalSummon, Player = 0,
             CardId = vyon.InstanceId, Slot = 0 }).Accepted);
+        Assert.Equal(vyon.InstanceId, duel.State.PendingSummonId);
+        Pass(duel); Pass(duel);
         Assert.Equal("trigger.offer", duel.State.PendingDecision.Continuation);
         Answer(duel, "yes");
         Assert.Single(duel.State.Chain);
@@ -37,6 +39,8 @@ public sealed class HeroTriggerEffectTests
         while (duel.State.Phase != DuelPhase.Main1) Pass(duel);
         var blaze = duel.State.Cards.Single(card => card.DefinitionId == "63060238");
         Assert.True(duel.Apply(new DuelCommand { Kind = DuelCommandKind.NormalSummon, Player = 0, CardId = blaze.InstanceId }).Accepted);
+        Assert.Equal(blaze.InstanceId, duel.State.PendingSummonId);
+        Pass(duel); Pass(duel);
         Answer(duel, "yes"); Pass(duel); Pass(duel);
         Answer(duel, duel.State.PendingDecision.Options.Single().Id);
         Assert.Equal(DuelZone.Hand, duel.State.Cards.Single(card => card.DefinitionId == "24094653").Zone);
